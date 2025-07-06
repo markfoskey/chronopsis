@@ -1,5 +1,5 @@
 import { Component, OnInit, HostListener } from '@angular/core';
-import { Label } from './label'; // Adjust the path based on your project structure
+import { Label, LabelTable } from './label'; // Adjust the path based on your project structure
 import { TimelineDataService, EventData} from './timeline-data.service';
 import { catchError, map, min } from 'rxjs/operators';
 import { EMPTY } from 'rxjs';
@@ -16,16 +16,21 @@ export class TimelineComponent implements OnInit {
   private labels: Label[] = [];
   private zoomFactor = 0.1;
   private isDragging = false;
+  private isPinching = false;
   private dragStartX = 0;
   private dragStartY = 0;
   private dragPrevX = 0;
   private dragPrevY = 0;
+  private pinchPrevX = 0;
+  private pinchPrevY = 0;
   private leftPixel = 0;
   private rightPixel = 0;
   private timelineY = 0;
   private labelBase = 0;
   private minYear = 0;
   private maxYear = 0;
+  private minDownloadedYear = 0;
+  private maxDownloadedYear = 0;
   public currentEvent = {} as EventData;
 
   private canvas!: HTMLCanvasElement; // Canvas reference
@@ -51,8 +56,37 @@ export class TimelineComponent implements OnInit {
   }
 
   private updateTimelineData() {
-    let duration = this.maxYear - this.minYear;
-    const padding = duration * 0.25;
+    this.updateTimelineDataAll();
+    // this.updateTimelineDataSelective();
+  }
+
+  private updateTimelineDataAll() {
+    if (this.labels.length > 0) return;
+    const ctx = this.canvas.getContext('2d') as CanvasRenderingContext2D;
+    this.timelineDataService
+      .getAllEvents()
+      .pipe(
+        catchError((error) => {
+          console.error(error);
+          return EMPTY; // Returning an empty observable to swallow the error
+        })
+      )
+      .subscribe((x) => {
+        this.timelineData = x;
+        this.labels = x.map((event: EventData) => {
+          return new Label(event, ctx);
+        });
+        console.log("There are %d labels", this.labels.length);
+        this.drawTimeline();
+      });
+  }
+
+  private updateTimelineDataSelective() {
+    const duration = this.maxYear - this.minYear;
+    const padding = duration * 3;
+    const threshold = duration / 2;
+    console.log("updateTimelineData");
+    if (this.minYear - threshold > this.minDownloadedYear && this.maxYear + threshold < this.maxDownloadedYear) return;
     const ctx = this.canvas.getContext('2d') as CanvasRenderingContext2D;
     let beginYear = this.minYear - padding;
     let endYear = this.maxYear + padding;
@@ -69,8 +103,11 @@ export class TimelineComponent implements OnInit {
         this.labels = x.map((event: EventData) => {
           return new Label(event, ctx);
         });
+        console.log("Now %d entries", this.labels.length);
         this.drawTimeline();
       });
+      this.minDownloadedYear = beginYear;
+      this.maxDownloadedYear = endYear;
   }
 
   private setupCanvas() {
@@ -157,10 +194,25 @@ export class TimelineComponent implements OnInit {
     }
   }
 
+  fixLabelCoords() {
+    labelTable = new LabelTable;
+    this.labels.forEach()
+    // Assume already sorted
+    // Set y values for all labels using new code from label.ts
+  }
+
   startDrag(x: number, y: number) {
     this.isDragging = true;
     this.dragPrevX = this.dragStartX = x;
     this.dragPrevY = this.dragStartY = y;
+  }
+
+  startPinch(x1: number, y1: number, x2: number, y2: number) {
+    this.isPinching = true;
+    this.dragPrevX = x1;
+    this.dragPrevY = y1;
+    this.pinchPrevX = x1;
+    this.pinchPrevY = y1;
   }
 
   @HostListener('touchstart', ['$event'])
@@ -204,9 +256,15 @@ export class TimelineComponent implements OnInit {
 
   @HostListener('touchmove', ['$event'])
   onTouchMove(event: TouchEvent) {
+    event.preventDefault();
     if (this.isDragging && event.touches.length === 1) {
       const touch = event.touches[0];
       this.panTimeline(touch.clientX, touch.clientY);
+    }
+    if (this.isPinching && event.touches.length === 2) {
+      const touch1 = event.touches[0];
+      const touch2 = event.touches[1];
+      // some math must be done
     }
   }
 
@@ -221,36 +279,6 @@ export class TimelineComponent implements OnInit {
       this.drawTimeline();
     }
   }
-
-  // @HostListener('gesturechange', ['$event'])
-  // onGestureChange(event: GestureEvent) {
-  //   // Handle pinch zooming
-  // }
-
-  @HostListener('touchend', ['$event'])
-  onTouchEnd(event: TouchEvent) {
-    if (event.changedTouches.length === 1) {
-      const touch = event.changedTouches[0];
-      if (this.isDragging) {
-        // Check if it's a tap or drag
-        const dragDistance = Math.sqrt(
-          (touch.clientX - this.dragStartX) ** 2 +
-            (touch.clientY - this.dragStartY) ** 2
-        );
-        if (dragDistance < 10) {
-          // Adjust this threshold as needed
-          // Handle tap to open links
-        }
-      }
-      this.isDragging = false;
-      this.canvas.classList.remove('hand-cursor');
-    }
-  }
-
-  // @HostListener('gestureend', ['$event'])
-  // onGestureEnd(event: GestureEvent) {
-  //   // Handle end of pinch gesture
-  // }
 
   dragDistSq(event: MouseEvent): number {
     const dx = event.clientX - this.dragStartX;
@@ -310,5 +338,140 @@ export class TimelineComponent implements OnInit {
       this.leftPixel,
       this.rightPixel
     );
+  }
+}
+
+class HeightSeg {
+  constructor(
+  public x0: number = 0,
+  public x1: number = 0,
+  public y: number = 0) {}
+}
+
+class LabelTable {
+  private timelineData: EventData[] = [];
+  private labels: Label[] = [];
+  private minCanvasYear: number;
+  private minYear: number;
+  private maxYear: number;
+  private maxX: number; // Represents the scaled maximum x-coordinate based on the maxYear
+  private scale: number;
+
+  constructor(
+      minYear: number,
+      maxYear: number,
+      minCanvasYear: number,
+      maxCanvasYear: number,
+      leftPixel: number,
+      rightPixel: number,
+      private timelineDataService: TimelineDataService
+  ) {
+      this.minCanvasYear = minCanvasYear;
+      this.minYear = minYear;
+      this.maxYear = maxYear;
+
+      // Calculate scale based on the difference in canvas year range and year range
+      this.scale = (rightPixel - leftPixel) / (maxCanvasYear - minCanvasYear);
+
+      // Calculate minX and maxX using the scale factor
+      let origMinX = (minYear - minCanvasYear) * this.scale + leftPixel;
+      this.maxX = (maxYear - minCanvasYear) * this.scale + leftPixel - origMinX;
+
+  }
+
+  private updateLabelSizes(ctx: CanvasRenderingContext2D) {
+    this.labels.sort((a:Label, b:Label) => {
+      return (b.importance - a.importance);
+    });
+    
+    let labelHeightManager = new LabelHeightManager(this.maxX);
+    this.labels.forEach((label: Label) => {
+      label.x = (label.year - this.minCanvasYear) * this.scale;
+      label.width
+    })
+  }
+
+  private updateTimelineData(ctx: CanvasRenderingContext2D) {
+    if (this.labels.length > 0) return;
+    this.timelineDataService
+      .getAllEvents()
+      .pipe(
+        catchError((error) => {
+          console.error(error);
+          return EMPTY; // Returning an empty observable to swallow the error
+        })
+      )
+      .subscribe((x) => {
+        this.timelineData = x;
+        this.labels = x.map((event: EventData) => {
+          return new Label(event, ctx);
+        }).sort((a:Label, b:Label) => {
+          return (b.importance - a.importance);
+        }).map((label: Label) => {
+
+        });
+        console.log("There are %d labels", this.labels.length);
+      });
+  }
+}
+
+class LabelHeightManager {
+  public yVals: HeightSeg[][] = [];
+  static numBins = 1000;
+  private xMax: number = 0;
+  private yMax: number = 0;
+  private binSize = 0;
+
+  constructor(xMax: number) {
+    this.xMax = xMax;
+    this.binSize = xMax / LabelHeightManager.numBins;
+  }
+
+  bin(x: number) : number {
+    return Math.floor(LabelHeightManager.numBins * x / this.xMax)
+  }
+
+  getLabelY(x0: number, x1: number, labelHeight: number): number {
+    const bin0 = this.bin(x0);
+    const bin1 = this.bin(x1);
+
+    let bins = this.yVals.slice(bin0, bin1 + 1);
+
+    const yMaxThisBin = (heightSegs: HeightSeg[], init: number): number => {
+      return heightSegs
+        .filter((segment: HeightSeg) => {
+          return x0 <= segment.x1 && segment.x0 <= x1;
+        })
+        .reduce((accumulator, b) => Math.max(accumulator, b.y), init);
+    };
+
+    const yMax = bins.reduce(
+      (accumulator, bin) => yMaxThisBin(bin, accumulator),
+      this.yMax
+    );
+    const newY = yMax + labelHeight;
+    const heightSeg = new HeightSeg(x0, x1, newY);
+
+    for (let j = 0; j < bins.length; j++) {
+      let bin = bins[j];
+      if (j == 0 || j == bins.length - 1) {
+        for (let i = bin.length - 1; i >= 0; i--) {
+          const segment = bin[i];
+          if (x1 < segment.x0 || segment.x1 < x0) continue;
+          if (segment.x0 < x0) {
+            bin.push(new HeightSeg(segment.x0, x0, segment.y));
+          }
+          if (x1 < segment.x1) {
+            bin.push(new HeightSeg(x1, segment.x1, segment.y));
+          }
+          bin.splice(i, 1);
+        }
+      }
+      else {
+        bin.length = 0;
+        bin.push(heightSeg);
+      }
+    }
+    return yMax;
   }
 }

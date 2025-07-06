@@ -31,7 +31,16 @@ def get_events():
 
     return jsonify(filtered_events)
 
-event_files = ['BritishAndAmericanNovels.csv', 'historic_inventions.csv']
+@app.route('/allevents')
+def get_all_events():
+    print(request.url)
+
+    # Filter events based on parameters
+    all_events = sorted(event_data, key=lambda x: -int(x['article_length']))
+    return jsonify(all_events)
+
+# event_files = ['BritishAndAmericanNovels.csv', 'historic_inventions.csv']
+event_files = ['BritishAndAmericanNovels.csv']
 
 print("Reading data... ")
 
@@ -54,5 +63,5 @@ for filename in event_files:
 print("Done.")
 
 if __name__ == '__main__':
-    app.run(host="localhost", port=5500, debug=True)
+    app.run(host="192.168.86.92", port=5500, debug=True)
 

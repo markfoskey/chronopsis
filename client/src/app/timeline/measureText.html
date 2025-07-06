@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Measure Text</title>
+</head>
+<body>
+  <canvas id="canvas" width="500" height="100"></canvas>
+
+  <script>
+    // Get the canvas element
+    const canvas = document.getElementById('canvas');
+    const context = canvas.getContext('2d');
+
+    // Set font properties
+    context.font = '24px Garamond';
+
+    // Measure the text
+    const text = 'Hello world';
+    const metrics = context.measureText(text);
+
+    // Output the results
+    console.log('Width:', metrics.width);
+    console.log('Height: ', metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent);  </script>
+</body>
+</html>

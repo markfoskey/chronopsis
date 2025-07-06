@@ -27,7 +27,8 @@ export interface AuthorTitleEventData extends EventData {
   providedIn: 'root',
 })
 export class TimelineDataService {
-  private baseUrl = 'http://localhost:5500';
+  private baseUrl = 'http://192.168.86.92:5500';
+  // private baseUrl = 'http://localhost:5500';
   // private baseUrl = 'https://mightcould.pythonanywhere.com/';
   constructor(private http: HttpClient) {}
 
@@ -56,5 +57,23 @@ export class TimelineDataService {
         })
       );
   }
+
+  getAllEvents(): Observable<any[]> {
+    return this.http
+      .get<EventData[]>(`${this.baseUrl}/allevents`, { })
+      .pipe(
+        map((response: any[]) => {
+          return response
+            .map((item) => {
+              if ('author' in item && 'title' in item) {
+                return item as AuthorTitleEventData;
+              } else {
+                return item as EventData;
+              }
+            });
+        })
+      );
+  }
+
 }
 

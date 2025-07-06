@@ -1,5 +1,5 @@
 import { TimelineData, EventData, AuthorTitleEventData } from './timeline-data.service';
-import { scaleAndShift, textHeight } from './timeline.utils';
+import { scaleAndShift, rescale, textHeight } from './timeline.utils';
 
 function calcSizeParams(
   importance: number,
@@ -220,12 +220,30 @@ export class Label {
     );
   }
 
+  setXgeneric(
+    minYear: number,
+    maxYear: number,
+    leftPixel: number,
+    rightPixel: number
+  ) {
+    const yearWithDay: number = +this.year + +this.data.day_in_year / 365;
+    this._x = rescale(
+      yearWithDay,
+      minYear,
+      maxYear,
+      leftPixel,
+      rightPixel
+    );
+  }
+
+  setYgeneric()
+
   setYstrict(otherLabels: Label[], defaultY: number) {
     const topY = otherLabels
       .filter((otherLabel: Label) => {
         return this.overlapsInX(otherLabel);
       })
-      .reduce((currentVal, b) => Math.min(currentVal, b.y), defaultY);
+      .reduce((accumulator, b) => Math.min(accumulator, b.y), defaultY);
 
     this.y = topY - this.height - 10;
   }
@@ -326,3 +344,4 @@ export class Label {
     return false;
   }
 }
+
