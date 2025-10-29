@@ -1,5 +1,5 @@
 import { Component, OnInit, HostListener } from '@angular/core';
-import { Label, LabelTable } from './label'; // Adjust the path based on your project structure
+import { Label } from './label'; // Adjust the path based on your project structure
 import { TimelineDataService, EventData} from './timeline-data.service';
 import { catchError, map, min } from 'rxjs/operators';
 import { EMPTY } from 'rxjs';
@@ -194,12 +194,12 @@ export class TimelineComponent implements OnInit {
     }
   }
 
-  fixLabelCoords() {
-    labelTable = new LabelTable;
-    this.labels.forEach()
-    // Assume already sorted
-    // Set y values for all labels using new code from label.ts
-  }
+  // fixLabelCoords() {
+  //   labelTable = new LabelTable;
+  //   this.labels.forEach()
+  //   // Assume already sorted
+  //   // Set y values for all labels using new code from label.ts
+  // }
 
   startDrag(x: number, y: number) {
     this.isDragging = true;
@@ -407,9 +407,11 @@ class LabelTable {
           return new Label(event, ctx);
         }).sort((a:Label, b:Label) => {
           return (b.importance - a.importance);
-        }).map((label: Label) => {
-
         });
+        // Incomplete .map() commented out:
+        // .map((label: Label) => {
+        //
+        // });
         console.log("There are %d labels", this.labels.length);
       });
   }

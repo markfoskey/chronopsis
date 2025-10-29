@@ -27,8 +27,8 @@ export interface AuthorTitleEventData extends EventData {
   providedIn: 'root',
 })
 export class TimelineDataService {
-  private baseUrl = 'http://192.168.86.92:5500';
-  // private baseUrl = 'http://localhost:5500';
+  // private baseUrl = 'http://192.168.86.92:5500';
+  private baseUrl = 'http://localhost:5500';
   // private baseUrl = 'https://mightcould.pythonanywhere.com/';
   constructor(private http: HttpClient) {}
 

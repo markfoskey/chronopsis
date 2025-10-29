@@ -236,7 +236,7 @@ export class Label {
     );
   }
 
-  setYgeneric()
+  // setYgeneric() -- incomplete implementation, commented out
 
   setYstrict(otherLabels: Label[], defaultY: number) {
     const topY = otherLabels
