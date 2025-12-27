@@ -22,3 +22,49 @@ canvas {
     display: none; /* Initially hidden */
     z-index: 1000; /* Ensure it appears above other content */
 }
+
+#overlayContent {
+    width: 100%;
+    height: 100%;
+}
+
+#closeOverlay {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 40px;
+    height: 40px;
+    background-color: rgba(255, 255, 255, 0.9);
+    border: 2px solid #333;
+    border-radius: 50%;
+    font-size: 30px;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 1001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: #333;
+    font-weight: bold;
+}
+
+#closeOverlay:hover {
+    background-color: rgba(255, 255, 255, 1);
+    color: #000;
+}
+
+#resizeHandle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 8px;
+    height: 100%;
+    cursor: col-resize;
+    background: transparent;
+    z-index: 1002;
+}
+
+#resizeHandle:hover {
+    background: rgba(255, 255, 255, 0.3);
+}

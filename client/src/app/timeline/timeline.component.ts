@@ -32,6 +32,8 @@ export class TimelineComponent implements OnInit {
   private minDownloadedYear = 0;
   private maxDownloadedYear = 0;
   public currentEvent = {} as EventData;
+  private overlayWidth = 33; // percentage
+  private isResizing = false;
 
   private canvas!: HTMLCanvasElement; // Canvas reference
 
@@ -75,6 +77,19 @@ export class TimelineComponent implements OnInit {
         this.timelineData = x;
         this.labels = x.map((event: EventData) => {
           return new Label(event, ctx);
+        }).sort((a, b) => {
+          // Sort once on load with stable tiebreakers
+          const importanceDiff = b.importance - a.importance;
+          if (importanceDiff !== 0) return importanceDiff;
+          // Year tiebreaker
+          const yearDiff = a.year - b.year;
+          if (yearDiff !== 0) return yearDiff;
+          // Final tiebreaker: alphabetical by title for absolute stability
+          const aData = a['data'] as any;
+          const bData = b['data'] as any;
+          const aTitle = aData.title || aData.description || '';
+          const bTitle = bData.title || bData.description || '';
+          return aTitle.localeCompare(bTitle);
         });
         console.log("There are %d labels", this.labels.length);
         this.drawTimeline();
@@ -171,19 +186,51 @@ export class TimelineComponent implements OnInit {
       drawBand(startX, bandWidth, year, color);
     }
 
-    const sortedLabels: Label[] = this.labels
-      .slice()
-      .sort((a, b) => b.importance - a.importance);
-    let shownLabels: Label[] = [];
+    // Virtual window: add buffer to visible range for smoother panning
+    const yearRange = this.maxYear - this.minYear;
+    const buffer = yearRange * 0.5; // 50% buffer on each side
+    const bufferMinYear = this.minYear - buffer;
+    const bufferMaxYear = this.maxYear + buffer;
 
-    sortedLabels.forEach((label, index) => {
-      if (label.year < this.minYear || label.year > this.maxYear) return;
+    // Filter to labels in buffered range and sort by importance
+    // Use stable sort: importance first, then year as tiebreaker
+    const bufferedLabels = this.labels
+      .filter(label => label.year >= bufferMinYear && label.year <= bufferMaxYear)
+      .sort((a, b) => {
+        const importanceDiff = b.importance - a.importance;
+        if (importanceDiff !== 0) return importanceDiff;
+        // Year tiebreaker
+        const yearDiff = a.year - b.year;
+        if (yearDiff !== 0) return yearDiff;
+        // Final tiebreaker: alphabetical by title for absolute stability
+        const aData = a['data'] as any;
+        const bData = b['data'] as any;
+        const aTitle = aData.title || aData.description || '';
+        const bTitle = bData.title || bData.description || '';
+        return aTitle.localeCompare(bTitle);
+      });
 
+    // Initialize height manager for this zoom level
+    // Use the actual pixel range, not canvas width
+    const pixelRange = this.rightPixel - this.leftPixel;
+    const heightManager = new LabelHeightManager(pixelRange);
+
+    // Position ALL buffered labels using height manager (order-independent!)
+    bufferedLabels.forEach((label) => {
       label.setX(this.minYear, this.maxYear, this.leftPixel, this.rightPixel);
-      label.setY(shownLabels, this.labelBase);
 
-      label.draw();
-      shownLabels.push(label);
+      // Normalize x-coordinates relative to leftPixel and round to integers
+      const x0 = Math.round(label.x - label.width / 2 - this.leftPixel);
+      const x1 = Math.round(label.x + label.width / 2 - this.leftPixel);
+      const y = heightManager.getLabelY(x0, x1, label.height);
+      label.y = this.labelBase - y;
+    });
+
+    // Draw only labels that are actually visible
+    bufferedLabels.forEach((label) => {
+      if (label.year >= this.minYear && label.year <= this.maxYear) {
+        label.draw();
+      }
     });
 
     // This is separated from the color band rendering because we want the years to be on top
@@ -268,8 +315,28 @@ export class TimelineComponent implements OnInit {
     }
   }
 
+  @HostListener('document:mousemove', ['$event'])
+  onDocumentMouseMove(event: MouseEvent) {
+    // Handle overlay resizing at document level (so it works even when mouse is over iframe)
+    if (this.isResizing) {
+      event.preventDefault();
+      const newWidth = (event.clientX / window.innerWidth) * 100;
+      this.overlayWidth = Math.max(15, Math.min(80, newWidth)); // Clamp 15-80%
+      const overlay = document.getElementById('overlay');
+      if (overlay) {
+        overlay.style.width = `${this.overlayWidth}%`;
+      }
+      return;
+    }
+  }
+
   @HostListener('mousemove', ['$event'])
   onMouseMove(event: MouseEvent) {
+    // Handle timeline panning and hover (only when not resizing)
+    if (this.isResizing) {
+      return; // Resize handled by document listener
+    }
+
     if (this.isDragging) {
       this.panTimeline(event.clientX, event.clientY);
     } else {
@@ -284,6 +351,21 @@ export class TimelineComponent implements OnInit {
     const dx = event.clientX - this.dragStartX;
     const dy = event.clientY - this.dragStartY;
     return dx ** 2 + dy ** 2;
+  }
+
+  @HostListener('document:mouseup', ['$event'])
+  onDocumentMouseUp(event: MouseEvent) {
+    // Stop resizing at document level
+    if (this.isResizing) {
+      this.isResizing = false;
+      // Re-enable pointer events on overlay content
+      const overlayContent = document.getElementById('overlayContent');
+      if (overlayContent) {
+        overlayContent.style.pointerEvents = 'auto';
+      }
+      event.preventDefault();
+      return;
+    }
   }
 
   @HostListener('mouseup', ['$event'])
@@ -318,6 +400,31 @@ export class TimelineComponent implements OnInit {
     this.drawTimeline();
     this.updateTimelineData();
     return false;
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      this.closeOverlay();
+    }
+  }
+
+  closeOverlay() {
+    let overlay = document.getElementById('overlay');
+    if (overlay) overlay.style.display = 'none';
+  }
+
+  startResize(event: MouseEvent) {
+    this.isResizing = true;
+    event.preventDefault();
+    event.stopPropagation();
+
+    // Disable pointer events on overlay content during resize
+    // This prevents the iframe from stealing mouse events
+    const overlayContent = document.getElementById('overlayContent');
+    if (overlayContent) {
+      overlayContent.style.pointerEvents = 'none';
+    }
   }
 
   private yearFromPixel(xInPixels: number): number {
@@ -427,18 +534,21 @@ class LabelHeightManager {
   constructor(xMax: number) {
     this.xMax = xMax;
     this.binSize = xMax / LabelHeightManager.numBins;
+    // Initialize bins as empty arrays
+    this.yVals = Array(LabelHeightManager.numBins).fill(null).map(() => []);
   }
 
   bin(x: number) : number {
-    return Math.floor(LabelHeightManager.numBins * x / this.xMax)
+    const binIndex = Math.floor(LabelHeightManager.numBins * x / this.xMax);
+    // Clamp to valid range
+    return Math.max(0, Math.min(LabelHeightManager.numBins - 1, binIndex));
   }
 
   getLabelY(x0: number, x1: number, labelHeight: number): number {
     const bin0 = this.bin(x0);
     const bin1 = this.bin(x1);
 
-    let bins = this.yVals.slice(bin0, bin1 + 1);
-
+    // Find max y across all overlapping bins
     const yMaxThisBin = (heightSegs: HeightSeg[], init: number): number => {
       return heightSegs
         .filter((segment: HeightSeg) => {
@@ -447,16 +557,20 @@ class LabelHeightManager {
         .reduce((accumulator, b) => Math.max(accumulator, b.y), init);
     };
 
-    const yMax = bins.reduce(
-      (accumulator, bin) => yMaxThisBin(bin, accumulator),
-      this.yMax
-    );
+    let yMax = this.yMax;
+    for (let binIdx = bin0; binIdx <= bin1; binIdx++) {
+      yMax = yMaxThisBin(this.yVals[binIdx], yMax);
+    }
+
     const newY = yMax + labelHeight;
     const heightSeg = new HeightSeg(x0, x1, newY);
 
-    for (let j = 0; j < bins.length; j++) {
-      let bin = bins[j];
-      if (j == 0 || j == bins.length - 1) {
+    // Update bins in place (not copies!)
+    for (let binIdx = bin0; binIdx <= bin1; binIdx++) {
+      let bin = this.yVals[binIdx];
+
+      if (binIdx === bin0 || binIdx === bin1) {
+        // Edge bins: split overlapping segments
         for (let i = bin.length - 1; i >= 0; i--) {
           const segment = bin[i];
           if (x1 < segment.x0 || segment.x1 < x0) continue;
@@ -468,11 +582,11 @@ class LabelHeightManager {
           }
           bin.splice(i, 1);
         }
-      }
-      else {
+      } else {
+        // Middle bins: completely covered, replace all segments
         bin.length = 0;
-        bin.push(heightSeg);
       }
+      bin.push(heightSeg);
     }
     return yMax;
   }

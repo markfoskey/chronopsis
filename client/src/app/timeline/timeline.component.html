@@ -1,5 +1,9 @@
 
 <!-- timeline.component.html -->
 
-<div id="overlay"></div>
+<div id="overlay">
+  <button id="closeOverlay" (click)="closeOverlay()">&times;</button>
+  <div id="overlayContent"></div>
+  <div id="resizeHandle" (mousedown)="startResize($event)"></div>
+</div>
 <canvas id="timelineCanvas"></canvas>

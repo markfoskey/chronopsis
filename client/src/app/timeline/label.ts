@@ -210,7 +210,40 @@ export class Label {
     leftPixel: number,
     rightPixel: number
   ) {
-    const yearWithDay: number = +this.year + +this.data.day_in_year / 365;
+    let yearWithDay: number;
+
+    // Check if this is a year-only date (day_in_year == -1)
+    if (this.data.day_in_year == -1) {
+      // Calculate pixels per year to determine zoom level
+      const yearRange = maxYear - minYear;
+      const pixelRange = rightPixel - leftPixel;
+      const pixelsPerYear = pixelRange / yearRange;
+
+      // If zoomed in enough that we can fit multiple labels side-by-side in a year
+      // (rule of thumb: 3x label width per year means we have room to spread horizontally)
+      const minPixelsForJitter = this.width * 3;
+
+      if (pixelsPerYear >= minPixelsForJitter) {
+        // Generate stable pseudo-random offset within the year based on title
+        const titleText: string = ('title' in this.data)
+          ? (this.data as AuthorTitleEventData).title
+          : this.data.description;
+        const hash = this.djb2Hash(titleText);
+        // Normalize hash to range [0, 1)
+        const normalizedHash = (hash >>> 0) / 0xFFFFFFFF;
+        // Use 80% of the year for jitter (leave 10% margin on each side)
+        const jitterRange = 0.8;
+        const jitterOffset = 0.1 + normalizedHash * jitterRange;
+        yearWithDay = +this.year + jitterOffset;
+      } else {
+        // Not zoomed in enough: place at middle of year (0.5)
+        yearWithDay = +this.year + 0.5;
+      }
+    } else {
+      // Normal case: use actual day_in_year
+      yearWithDay = +this.year + +this.data.day_in_year / 365;
+    }
+
     this._x = scaleAndShift(
       yearWithDay,
       minYear,
@@ -331,8 +364,9 @@ export class Label {
   // Open a web page in the overlay element (intended to be the Wikipedia article)
   openOverlay(url: string) {
     const overlay = document.getElementById('overlay');
-    if (!overlay) return;
-    overlay.innerHTML = `<iframe src="${url}" style="width: 100%; height: 100%; border: none;"></iframe>`;
+    const overlayContent = document.getElementById('overlayContent');
+    if (!overlay || !overlayContent) return;
+    overlayContent.innerHTML = `<iframe src="${url}" style="width: 100%; height: 100%; border: none;"></iframe>`;
     overlay.style.display = 'block';
   }
 

@@ -34,7 +34,7 @@ def parse_date_fuzzy(date_string):
     
 def get_isolated_year(date_string):
     if date_string.isdigit() and 1500 <= int(date_string) <= 2100:
-        return int(date_string), 183
+        return int(date_string), -1
     else:
         return None, None
 
@@ -46,7 +46,7 @@ def get_date(date_string):
     year, day_in_year = parse_date_fuzzy(date_string)
     if year != extracted_year:
         year = extracted_year
-        day_in_year = 183
+        day_in_year = -1
     return year, day_in_year
 
 def convert_date(date_str):

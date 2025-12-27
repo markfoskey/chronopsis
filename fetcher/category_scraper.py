@@ -91,13 +91,29 @@ def get_page_info(page):
         return []
 
     try:
-        parsed_date = date_parser.parse(pubdate, fuzzy=True)
-        year = parsed_date.year
-        day_in_year = parsed_date.timetuple().tm_yday
+        # Check if pubdate is just a 4-digit year (or looks like one after stripping whitespace)
+        pubdate_stripped = pubdate.strip()
+        if pubdate_stripped.isdigit() and len(pubdate_stripped) == 4:
+            # Year-only: use -1 as a flag for "no specific date"
+            year = int(pubdate_stripped)
+            day_in_year = -1
+        else:
+            # Extract year first to use as default (prevents parser from using current year)
+            extracted_year = extract_year(pubdate)
+            if extracted_year:
+                # Use extracted year as default for fuzzy parsing
+                from datetime import datetime
+                default_date = datetime(extracted_year, 1, 1)
+                parsed_date = date_parser.parse(pubdate, fuzzy=True, default=default_date)
+                year = parsed_date.year
+                day_in_year = parsed_date.timetuple().tm_yday
+            else:
+                # No year found at all
+                raise ValueError(f"No year found in {pubdate}")
     except Exception as e:
-        print(f"Problem parsing pubdate for {title}; grabbing first four digit string")
+        print(f"Problem parsing pubdate for {title}: {e}; using extracted year only")
         year = extract_year(pubdate)
-        day_in_year = 1
+        day_in_year = -1
 
     article_length = len(content.split())  # Simple word count
     

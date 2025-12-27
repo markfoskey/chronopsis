@@ -137,23 +137,38 @@ Currently only loading `BritishAndAmericanNovels.csv` (see `server/timeline_serv
 
 ## Current Development Plan
 
+### Completed
+
+- ✅ **Stacking algorithm bug** (Fixed Oct 31, 2025)
+  - Implemented virtual window filtering with LabelHeightManager
+  - Labels now position consistently regardless of pan direction
+  - See `STACKING_ALGORITHM_UPDATE.md` for details
+
+- ✅ **Date parsing bug in scraper** (Fixed Nov 28, 2025)
+  - Fixed `category_scraper.py` to correctly extract years from Wikipedia infoboxes
+  - Bug: `dateutil.parser` with `fuzzy=True` was misinterpreting years as day numbers
+  - Fixed hundreds of books wrongly dated 2024 (e.g., "War of the Worlds" 1898, "A Terrible Temptation" 1871)
+  - Created `fix_incorrect_2024_years.py` script to repair existing CSV data
+
 ### Short-term Goals
 
 1. **Fix Wikipedia overlay close functionality**
    - Currently no way to close the Wikipedia overlay once opened (besides clicking another label)
    - Need to add a close button or click-outside-to-close behavior
 
-2. **Fix stacking algorithm bug**
-   - Labels visibly recalculate positions during pan/zoom operations
-   - When panning left, label heights depend on what's already in view because `setY()` only considers labels already processed
-   - Root cause: In `timeline.component.ts`, labels are positioned incrementally as they're iterated, so each label only knows about previously-placed labels
-   - The partially-implemented `LabelHeightManager` class (lines 418-477) was attempting to solve this
-   - **Important:** This is an algorithm issue, not a rendering technology issue - switching to D3.js won't fix this
+2. **Clean up book database**
+   - Wikipedia scraper still produces imperfect data despite recent fixes
+   - Specific known issues:
+     - "The Grapes of Wrath" showing as 2001 (should be 1939)
+     - "Rebecca" by Daphne du Maurier showing as 2001 (should be 1938)
+     - "Lives of the Mayfair Witches" appears 3 times (duplicate entries for 1994)
+   - Requires ongoing manual review and correction of CSV data
+   - May need additional scraper improvements to handle edge cases
 
-3. **Clean up book database**
-   - Wikipedia scraper produces imperfect data
-   - Multiple books have incorrect dates and other metadata issues
-   - Requires manual review and correction of CSV data
+3. **Improve color hash algorithm for readability**
+   - Current author color hash sometimes produces colors that are too light to read easily
+   - Need to adjust algorithm to ensure all generated colors have sufficient contrast
+   - Location: `client/src/app/timeline/timeline.component.ts` (color generation logic)
 
 ### Long-term Goals
 
