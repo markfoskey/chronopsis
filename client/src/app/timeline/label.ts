@@ -42,6 +42,7 @@ export class Label {
   private _height: number = 30;
   private _x: number;
   private _y: number;
+  private _displayY: number;
   private _mouseover: boolean = false;
   private ctx: CanvasRenderingContext2D;
 
@@ -49,6 +50,7 @@ export class Label {
     this.data = data;
     this._x = 0;
     this._y = 0;
+    this._displayY = 0;
     this.ctx = ctx;
     const [fontSize, scaledMaxWidth] = calcSizeParams(
       this.importance,
@@ -99,6 +101,17 @@ export class Label {
 
   get y() {
     return this._y;
+  }
+
+  // Smoothly interpolate displayY toward target y position
+  smoothY(factor: number = 0.2) {
+    // If displayY hasn't been initialized yet, snap to target position
+    if (this._displayY === 0) {
+      this._displayY = this._y;
+    } else {
+      // Otherwise, smoothly interpolate toward target
+      this._displayY += (this._y - this._displayY) * factor;
+    }
   }
 
   set font(fontStr: string) {
@@ -185,6 +198,12 @@ export class Label {
     var r = (hash & 0xff0000) >> 16;
     var g = (hash & 0x00ff00) >> 8;
     var b = hash & 0x0000ff;
+
+    // Scale down RGB values to 0-180 range for better contrast (darker colors)
+    r = Math.floor(r * 180 / 255);
+    g = Math.floor(g * 180 / 255);
+    b = Math.floor(b * 180 / 255);
+
     return (
       '#' +
       ('0' + r.toString(16)).substr(-2) +
@@ -321,7 +340,7 @@ export class Label {
       this.ctx.globalAlpha = 0.5;
       this.ctx.fillRect(
         this.x - this.width / 2,
-        this.y,
+        this._displayY,
         this.width,
         this.textHeight + 5
       );
@@ -339,11 +358,11 @@ export class Label {
     this.ctx.font = this.font;
     const numLines = this.textLines.length;
     this.textLines.forEach((row: string, index: number) => {
-      this.ctx.fillText(row, this.x, this.y + (index + 1) * this.textIncr);
+      this.ctx.fillText(row, this.x, this._displayY + (index + 1) * this.textIncr);
     });
     this.drawTickmark(
       this.x,
-      this.y + numLines * this.textIncr + 0.5 * Label.vertLabelGap
+      this._displayY + numLines * this.textIncr + 0.5 * Label.vertLabelGap
     );
     this.ctx.restore();
   }

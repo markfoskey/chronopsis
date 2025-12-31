@@ -14,7 +14,7 @@ import { rescale, scaleAndShift } from './timeline.utils';
 export class TimelineComponent implements OnInit {
   private timelineData: EventData[] = [];
   private labels: Label[] = [];
-  private zoomFactor = 0.1;
+  private zoomFactor = 0.02;
   private isDragging = false;
   private isPinching = false;
   private dragStartX = 0;
@@ -34,6 +34,8 @@ export class TimelineComponent implements OnInit {
   public currentEvent = {} as EventData;
   private overlayWidth = 33; // percentage
   private isResizing = false;
+  private isAnimating = false;
+  private animationFrameId: number | null = null;
 
   private canvas!: HTMLCanvasElement; // Canvas reference
 
@@ -50,7 +52,7 @@ export class TimelineComponent implements OnInit {
     this.maxYear = 1900;
 
     this.updateTimelineData();
-    this.drawTimeline();
+    this.startAnimationLoop();
   }
 
   get getTimelineData(): any[] {
@@ -92,7 +94,7 @@ export class TimelineComponent implements OnInit {
           return aTitle.localeCompare(bTitle);
         });
         console.log("There are %d labels", this.labels.length);
-        this.drawTimeline();
+        this.startAnimationLoop();
       });
   }
 
@@ -119,7 +121,7 @@ export class TimelineComponent implements OnInit {
           return new Label(event, ctx);
         });
         console.log("Now %d entries", this.labels.length);
-        this.drawTimeline();
+        this.startAnimationLoop();
       });
       this.minDownloadedYear = beginYear;
       this.maxDownloadedYear = endYear;
@@ -210,15 +212,18 @@ export class TimelineComponent implements OnInit {
         return aTitle.localeCompare(bTitle);
       });
 
+    // Update X position for ALL labels (not just buffered)
+    this.labels.forEach((label) => {
+      label.setX(this.minYear, this.maxYear, this.leftPixel, this.rightPixel);
+    });
+
     // Initialize height manager for this zoom level
     // Use the actual pixel range, not canvas width
     const pixelRange = this.rightPixel - this.leftPixel;
     const heightManager = new LabelHeightManager(pixelRange);
 
-    // Position ALL buffered labels using height manager (order-independent!)
+    // Calculate Y position for buffered labels only (for performance)
     bufferedLabels.forEach((label) => {
-      label.setX(this.minYear, this.maxYear, this.leftPixel, this.rightPixel);
-
       // Normalize x-coordinates relative to leftPixel and round to integers
       const x0 = Math.round(label.x - label.width / 2 - this.leftPixel);
       const x1 = Math.round(label.x + label.width / 2 - this.leftPixel);
@@ -226,9 +231,19 @@ export class TimelineComponent implements OnInit {
       label.y = this.labelBase - y;
     });
 
-    // Draw only labels that are actually visible
-    bufferedLabels.forEach((label) => {
-      if (label.year >= this.minYear && label.year <= this.maxYear) {
+    // Draw all visible labels
+    // Account for label width: a label is visible if any part of it overlaps the visible pixel area
+    const minPixel = this.pixelFromYear(this.minYear);
+    const maxPixel = this.pixelFromYear(this.maxYear);
+
+    this.labels.forEach((label) => {
+      // Check if label overlaps with visible area (considering its width)
+      const labelLeft = label.x - label.width / 2;
+      const labelRight = label.x + label.width / 2;
+      const isVisible = labelRight >= minPixel && labelLeft <= maxPixel;
+
+      if (isVisible) {
+        label.smoothY(0.2);  // Smoothly animate toward target position
         label.draw();
       }
     });
@@ -297,8 +312,8 @@ export class TimelineComponent implements OnInit {
     this.labelBase += deltaY;
 
     // Redraw the timeline with the updated visible portion
-    this.drawTimeline();
-    this.updateTimelineData();  
+    this.startAnimationLoop();
+    this.updateTimelineData();
   }
 
   @HostListener('touchmove', ['$event'])
@@ -397,7 +412,7 @@ export class TimelineComponent implements OnInit {
     this.minYear += zoomMultiplier * (wheelStartYear - this.minYear);
     this.maxYear += zoomMultiplier * (wheelStartYear - this.maxYear);
 
-    this.drawTimeline();
+    this.startAnimationLoop();
     this.updateTimelineData();
     return false;
   }
@@ -412,6 +427,32 @@ export class TimelineComponent implements OnInit {
   closeOverlay() {
     let overlay = document.getElementById('overlay');
     if (overlay) overlay.style.display = 'none';
+  }
+
+  // Start continuous animation loop for smooth label transitions
+  private startAnimationLoop() {
+    if (this.isAnimating) return; // Already animating
+    this.isAnimating = true;
+    this.animate();
+  }
+
+  private animate() {
+    this.drawTimeline();
+
+    // Check if any labels are still animating (not at their target position)
+    const stillAnimating = this.labels.some(label => {
+      const diff = Math.abs(label.y - (label as any)._displayY);
+      return diff > 0.5; // Consider settled if within 0.5 pixels
+    });
+
+    if (stillAnimating) {
+      // Schedule next frame
+      this.animationFrameId = requestAnimationFrame(() => this.animate());
+    } else {
+      // Animation complete
+      this.isAnimating = false;
+      this.animationFrameId = null;
+    }
   }
 
   startResize(event: MouseEvent) {
