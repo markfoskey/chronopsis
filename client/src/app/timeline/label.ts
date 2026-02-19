@@ -105,13 +105,12 @@ export class Label {
 
   // Smoothly interpolate displayY toward target y position
   smoothY(factor: number = 0.2) {
-    // If displayY hasn't been initialized yet, snap to target position
-    if (this._displayY === 0) {
-      this._displayY = this._y;
-    } else {
-      // Otherwise, smoothly interpolate toward target
-      this._displayY += (this._y - this._displayY) * factor;
-    }
+    this._displayY += (this._y - this._displayY) * factor;
+  }
+
+  // Snap displayY to target immediately (call for off-screen labels)
+  snapY() {
+    this._displayY = this._y;
   }
 
   set font(fontStr: string) {
@@ -371,8 +370,8 @@ export class Label {
     return (
       px >= this._x - this._width / 2 &&
       px <= this._x + this._width / 2 &&
-      py >= this._y &&
-      py <= this._y + this._height
+      py >= this._displayY &&
+      py <= this._displayY + this._height
     );
   }
 

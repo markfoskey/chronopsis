@@ -245,6 +245,8 @@ export class TimelineComponent implements OnInit {
       if (isVisible) {
         label.smoothY(0.2);  // Smoothly animate toward target position
         label.draw();
+      } else {
+        label.snapY();  // Keep off-screen labels in sync so they don't slide when entering view
       }
     });
 
