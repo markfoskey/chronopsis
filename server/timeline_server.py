@@ -4,9 +4,6 @@ import codecs
 from flask import Flask, jsonify, request
 from flask_cors import CORS, cross_origin
 
-import sys
-sys.path.insert(1, '../fetcher/')
-from fetch_utils import get_date
 
 app = Flask(__name__)
 CORS(app)
@@ -53,12 +50,8 @@ for filename in event_files:
                 row['article_length'] = 8000
             if 'year' in row:
                 event_data.append(row)
-            elif 'date' in row:
-                year, day_in_year = get_date(row['date'])
-                if year:
-                    row['year'] = str(year)
-                    row['day_in_year'] = str(day_in_year)
-                    event_data.append(row)
+            # (rows with only a 'date' field and no 'year' are skipped;
+            #  get_date() from fetch_utils handled these for historic_inventions.csv)
 
 print("Done.")
 
